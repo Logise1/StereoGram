@@ -1,0 +1,1011 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>StereoGram</title>
+    <style>
+        :root {
+            --primary: #00f3ff;
+            --accent: #ff0055;
+            --bg-glass: rgba(10, 10, 10, 0.6);
+            --border-glass: rgba(255, 255, 255, 0.1);
+            --text-main: #ffffff;
+            --text-dim: #aaaaaa;
+        }
+
+        body {
+            margin: 0;
+            overflow: hidden;
+            background-color: #000;
+            font-family: 'Inter', system-ui, -apple-system, sans-serif;
+            color: var(--text-main);
+            user-select: none;
+            touch-action: none;
+        }
+
+        #canvas-container {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100vw;
+            height: 100vh;
+            z-index: 1;
+            cursor: grab;
+        }
+
+        #canvas-container:active {
+            cursor: grabbing;
+        }
+
+        /* --- UI CONTROLLER --- */
+        #ui-container {
+            position: absolute;
+            bottom: 30px;
+            left: 50%;
+            transform: translateX(-50%);
+            width: 90%;
+            max-width: 600px;
+            z-index: 100;
+            display: flex;
+            flex-direction: column;
+            gap: 15px;
+            transition: opacity 0.5s ease;
+        }
+
+        .glass-panel {
+            background: var(--bg-glass);
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+            border: 1px solid var(--border-glass);
+            border-radius: 20px;
+            padding: 20px;
+            box-shadow: 0 8px 32px rgba(0, 0, 0, 0.5);
+            display: flex;
+            flex-direction: column;
+            gap: 15px;
+        }
+
+        /* --- HEADER & NAV --- */
+        .nav-header {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            border-bottom: 1px solid var(--border-glass);
+            padding-bottom: 15px;
+            margin-bottom: 5px;
+        }
+
+        .title-group {
+            text-align: left;
+            pointer-events: none;
+        }
+
+        h1 {
+            margin: 0;
+            font-size: 0.9rem;
+            text-transform: uppercase;
+            letter-spacing: 3px;
+            color: var(--text-dim);
+            font-weight: 800;
+        }
+
+        #scene-name {
+            font-size: 1.1rem;
+            font-weight: 600;
+            color: var(--primary);
+            text-shadow: 0 0 10px rgba(0, 243, 255, 0.3);
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            max-width: 200px;
+        }
+
+        .nav-buttons {
+            display: flex;
+            gap: 10px;
+        }
+
+        .btn {
+            background: rgba(255, 255, 255, 0.05);
+            border: 1px solid var(--border-glass);
+            color: white;
+            width: 44px;
+            height: 44px;
+            border-radius: 12px;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+            pointer-events: auto;
+        }
+
+        .btn:hover {
+            background: var(--primary);
+            color: #000;
+            transform: translateY(-2px);
+            box-shadow: 0 4px 12px rgba(0, 243, 255, 0.3);
+        }
+
+        .btn:active {
+            transform: scale(0.95);
+        }
+
+        .btn svg {
+            width: 20px;
+            height: 20px;
+            fill: currentColor;
+        }
+
+        /* --- SLIDERS --- */
+        .controls-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 20px;
+        }
+
+        .control-item {
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+        }
+
+        .label-row {
+            display: flex;
+            justify-content: space-between;
+            font-size: 0.75rem;
+            color: var(--text-dim);
+            font-weight: 500;
+        }
+
+        input[type=range] {
+            -webkit-appearance: none;
+            width: 100%;
+            background: transparent;
+            pointer-events: auto;
+        }
+
+        input[type=range]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            height: 16px;
+            width: 16px;
+            border-radius: 50%;
+            background: var(--primary);
+            cursor: pointer;
+            margin-top: -6px;
+            box-shadow: 0 0 10px rgba(0, 243, 255, 0.5);
+            border: 2px solid #fff;
+        }
+
+        input[type=range]::-webkit-slider-runnable-track {
+            width: 100%;
+            height: 4px;
+            background: rgba(255, 255, 255, 0.1);
+            border-radius: 2px;
+        }
+
+        .center-line {
+            position: absolute;
+            top: 0;
+            left: 50%;
+            width: 1px;
+            height: 100vh;
+            background: linear-gradient(to bottom, transparent, rgba(255, 255, 255, 0.1) 20%, rgba(255, 255, 255, 0.1) 80%, transparent);
+            transform: translateX(-50%);
+            pointer-events: none;
+            z-index: 50;
+        }
+
+        .ui-hidden {
+            opacity: 0;
+            pointer-events: none;
+        }
+
+        /* --- INDICADOR DE ARRASTRE --- */
+        #drag-hint {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            color: rgba(255,255,255,0.3);
+            font-size: 0.8rem;
+            text-transform: uppercase;
+            letter-spacing: 2px;
+            pointer-events: none;
+            animation: fadeOut 4s forwards;
+            z-index: 20;
+        }
+
+        @keyframes fadeOut {
+            0% { opacity: 1; }
+            80% { opacity: 1; }
+            100% { opacity: 0; }
+        }
+    </style>
+</head>
+<body>
+
+    <div class="center-line"></div>
+    
+    <div id="drag-hint">⟷ Arrastra para girar ⟷</div>
+
+    <!-- Controles UI -->
+    <div id="ui-container">
+        <div class="glass-panel">
+            <div class="nav-header">
+                <div class="title-group">
+                    <h1>StereoGram</h1>
+                    <div id="scene-name">Cargando...</div>
+                </div>
+                <div class="nav-buttons">
+                    <button class="btn" id="prev-btn" title="Anterior">
+                        <svg viewBox="0 0 24 24"><path d="M15.41 7.41L14 6l-6 6 6 6 1.41-1.41L10.83 12z"/></svg>
+                    </button>
+                    <button class="btn" id="next-btn" title="Siguiente">
+                        <svg viewBox="0 0 24 24"><path d="M10 6L8.59 7.41 13.17 12l-4.58 4.59L10 18l6-6z"/></svg>
+                    </button>
+                </div>
+            </div>
+
+            <div class="controls-grid">
+                <div class="control-item">
+                    <div class="label-row"><span>Plano</span><span>PROFUNDIDAD</span><span>Profundo</span></div>
+                    <input type="range" id="sep-slider" min="0" max="2.5" step="0.1" value="1.2">
+                </div>
+                <div class="control-item">
+                    <div class="label-row"><span>Pequeño</span><span>TAMAÑO</span><span>Grande</span></div>
+                    <input type="range" id="scale-slider" min="0.3" max="1.8" step="0.1" value="0.8">
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div id="canvas-container"></div>
+
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+
+    <script>
+        // --- MOTOR GRÁFICO ---
+        const container = document.getElementById('canvas-container');
+        const sepSlider = document.getElementById('sep-slider');
+        const scaleSlider = document.getElementById('scale-slider');
+        const sceneLabel = document.getElementById('scene-name');
+        const uiContainer = document.getElementById('ui-container');
+
+        const scene = new THREE.Scene();
+        scene.fog = new THREE.FogExp2(0x000000, 0.02);
+
+        const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false });
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+        renderer.autoClear = false;
+        container.appendChild(renderer.domElement);
+
+        const cameraL = new THREE.PerspectiveCamera(45, (window.innerWidth/2)/window.innerHeight, 0.1, 200);
+        const cameraR = new THREE.PerspectiveCamera(45, (window.innerWidth/2)/window.innerHeight, 0.1, 200);
+        const cameraZ = 12;
+
+        // GRUPO DE INTERACCIÓN (Este rota con el mouse)
+        const interactionGroup = new THREE.Group();
+        scene.add(interactionGroup);
+
+        // STAGE (Este contiene la simulación)
+        const stage = new THREE.Group();
+        interactionGroup.add(stage);
+
+        const bgGroup = new THREE.Group();
+        scene.add(bgGroup);
+        const starsGeo = new THREE.BufferGeometry();
+        const starsCount = 1000;
+        const starsPos = new Float32Array(starsCount * 3);
+        for(let i=0; i<starsCount*3; i++) starsPos[i] = (Math.random()-0.5)*80;
+        starsGeo.setAttribute('position', new THREE.BufferAttribute(starsPos, 3));
+        const starField = new THREE.Points(starsGeo, new THREE.PointsMaterial({size:0.05, color:0x555555}));
+        bgGroup.add(starField);
+
+        // --- LÓGICA DE INTERACCIÓN (DRAG TO ROTATE) ---
+        let isDragging = false;
+        let previousMousePosition = { x: 0, y: 0 };
+        
+        // Manejadores de Ratón
+        container.addEventListener('mousedown', (e) => {
+            isDragging = true;
+            previousMousePosition = { x: e.clientX, y: e.clientY };
+        });
+
+        document.addEventListener('mouseup', () => isDragging = false);
+
+        container.addEventListener('mousemove', (e) => {
+            if (!isDragging) return;
+
+            const deltaMove = {
+                x: e.clientX - previousMousePosition.x,
+                y: e.clientY - previousMousePosition.y
+            };
+
+            // Rotar el interactionGroup, no el stage (para mantener animaciones)
+            interactionGroup.rotation.y += deltaMove.x * 0.005;
+            interactionGroup.rotation.x += deltaMove.y * 0.005;
+
+            previousMousePosition = { x: e.clientX, y: e.clientY };
+            
+            // Reactivar UI
+            showUI();
+        });
+
+        // Manejadores Táctiles
+        container.addEventListener('touchstart', (e) => {
+            if (e.touches.length === 1) {
+                isDragging = true;
+                previousMousePosition = { x: e.touches[0].clientX, y: e.touches[0].clientY };
+            }
+        }, {passive: false});
+
+        document.addEventListener('touchend', () => isDragging = false);
+
+        container.addEventListener('touchmove', (e) => {
+            if (!isDragging || e.touches.length !== 1) return;
+            
+            const deltaMove = {
+                x: e.touches[0].clientX - previousMousePosition.x,
+                y: e.touches[0].clientY - previousMousePosition.y
+            };
+
+            interactionGroup.rotation.y += deltaMove.x * 0.005;
+            interactionGroup.rotation.x += deltaMove.y * 0.005;
+
+            previousMousePosition = { x: e.touches[0].clientX, y: e.touches[0].clientY };
+            showUI();
+        }, {passive: false});
+
+
+        // --- SIMULACIONES (30 Escenas) ---
+        const sims = [
+            {
+                name: "1. Nudo Infinito",
+                create: (g) => {
+                    const m = new THREE.Mesh(new THREE.TorusKnotGeometry(1.5, 0.4, 120, 20), new THREE.MeshBasicMaterial({color: 0x00ffff, wireframe: true}));
+                    const c = new THREE.Mesh(new THREE.IcosahedronGeometry(0.5, 1), new THREE.MeshBasicMaterial({color: 0xff0055, wireframe: true}));
+                    g.add(m, c); return {m, c};
+                },
+                update: (d, t) => { d.m.rotation.set(t*0.5, t*0.3, 0); d.m.material.color.setHSL((t*0.1)%1, 1, 0.5); d.c.rotation.y = -t; }
+            },
+            {
+                name: "2. ADN Biológico",
+                create: (g) => {
+                    const holder = new THREE.Group();
+                    const geo = new THREE.SphereGeometry(0.15, 8, 8);
+                    const mat1 = new THREE.MeshBasicMaterial({color: 0x00ff00});
+                    const mat2 = new THREE.MeshBasicMaterial({color: 0xff00ff});
+                    const lMat = new THREE.LineBasicMaterial({color: 0x555555});
+                    const pairs = [];
+                    for(let i=0; i<25; i++){
+                        const y = (i-12.5)*0.4;
+                        const b1 = new THREE.Mesh(geo, mat1);
+                        const b2 = new THREE.Mesh(geo, mat2);
+                        const lGeo = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(0,0,0), new THREE.Vector3(0,0,0)]);
+                        const l = new THREE.Line(lGeo, lMat);
+                        holder.add(b1, b2, l);
+                        pairs.push({b1, b2, l, y, off: i*0.5});
+                    }
+                    g.add(holder); return {pairs, holder};
+                },
+                update: (d, t) => {
+                    d.pairs.forEach(p => {
+                        const a = t*2 + p.off;
+                        p.b1.position.set(Math.cos(a)*1.5, p.y, Math.sin(a)*1.5);
+                        p.b2.position.set(Math.cos(a+Math.PI)*1.5, p.y, Math.sin(a+Math.PI)*1.5);
+                        const pos = p.l.geometry.attributes.position.array;
+                        pos[0]=p.b1.position.x; pos[1]=p.b1.position.y; pos[2]=p.b1.position.z;
+                        pos[3]=p.b2.position.x; pos[4]=p.b2.position.y; pos[5]=p.b2.position.z;
+                        p.l.geometry.attributes.position.needsUpdate = true;
+                    });
+                    d.holder.rotation.z = Math.sin(t)*0.2;
+                }
+            },
+            {
+                name: "3. Campo Asteroides",
+                create: (g) => {
+                    const items = [];
+                    const geo = new THREE.TetrahedronGeometry(0.3, 0);
+                    const mat = new THREE.MeshBasicMaterial({color: 0xffaa00, wireframe: true});
+                    for(let i=0; i<80; i++){
+                        const m = new THREE.Mesh(geo, mat);
+                        m.position.set((Math.random()-0.5)*10, (Math.random()-0.5)*10, (Math.random()-0.5)*10);
+                        m.userData = {rs: Math.random()*0.1, s: 0.05+Math.random()*0.05};
+                        g.add(m); items.push(m);
+                    }
+                    return {items};
+                },
+                update: (d, t) => {
+                    d.items.forEach(i => {
+                        i.rotation.x += i.userData.rs;
+                        i.position.z += i.userData.s;
+                        if(i.position.z > 5) i.position.z = -5;
+                    });
+                    g.rotation.z = t*0.05;
+                }
+            },
+            {
+                name: "4. Hipercubo 4D",
+                create: (g) => {
+                    const c1 = new THREE.Mesh(new THREE.BoxGeometry(2.2,2.2,2.2), new THREE.MeshBasicMaterial({color: 0x00ffff, wireframe: true}));
+                    const c2 = new THREE.Mesh(new THREE.BoxGeometry(1.2,1.2,1.2), new THREE.MeshBasicMaterial({color: 0xff00ff, wireframe: true}));
+                    const c3 = new THREE.Mesh(new THREE.BoxGeometry(0.4,0.4,0.4), new THREE.MeshBasicMaterial({color: 0xffff00, wireframe: true}));
+                    g.add(c1, c2, c3); return {c1, c2, c3};
+                },
+                update: (d, t) => {
+                    d.c1.rotation.set(t, t*0.5, 0); d.c2.rotation.set(0, -t, t); d.c3.rotation.set(t*2, t*2, 0);
+                    const s = 1+Math.sin(t*3)*0.2; d.c2.scale.set(s,s,s);
+                }
+            },
+            {
+                name: "5. Olas Digitales",
+                create: (g) => {
+                    const boxes = [];
+                    const geo = new THREE.BoxGeometry(0.2, 0.2, 0.2);
+                    const mat = new THREE.MeshBasicMaterial({color: 0x00aaff, wireframe: true});
+                    for(let x=-6; x<=6; x++){
+                        for(let z=-6; z<=6; z++){
+                            const m = new THREE.Mesh(geo, mat);
+                            m.position.set(x*0.4, 0, z*0.4);
+                            m.userData = {x, z};
+                            g.add(m); boxes.push(m);
+                        }
+                    }
+                    return {boxes};
+                },
+                update: (d, t) => {
+                    d.boxes.forEach(b => {
+                        const y = Math.sin(b.userData.x*0.4 + t) * Math.cos(b.userData.z*0.4 + t);
+                        b.position.y = y; b.scale.y = 1 + Math.abs(y);
+                    });
+                    g.rotation.x = 0.5; g.rotation.y = t*0.2;
+                }
+            },
+            {
+                name: "6. Túnel Cuántico",
+                create: (g) => {
+                    const rings = [];
+                    const geo = new THREE.OctahedronGeometry(2, 0);
+                    const mat = new THREE.MeshBasicMaterial({color: 0xffffff, wireframe: true, transparent: true});
+                    for(let i=0; i<15; i++){
+                        const m = new THREE.Mesh(geo, mat.clone());
+                        m.position.z = -i*1.5; m.userData = {id: i};
+                        g.add(m); rings.push(m);
+                    }
+                    return {rings};
+                },
+                update: (d, t) => {
+                    d.rings.forEach(r => {
+                        r.position.z += 0.1; r.rotation.z = t + r.userData.id;
+                        if(r.position.z > 2) r.position.z = -20;
+                        r.material.opacity = 1 - (Math.abs(r.position.z)/20);
+                        r.material.color.setHSL((t*0.2 + r.userData.id*0.1)%1, 1, 0.5);
+                    });
+                }
+            },
+            {
+                name: "7. Átomo Neón",
+                create: (g) => {
+                    const n = new THREE.Mesh(new THREE.SphereGeometry(0.5, 10, 10), new THREE.MeshBasicMaterial({color: 0xff3300, wireframe:true}));
+                    const grp = new THREE.Group();
+                    const els = [];
+                    for(let i=0; i<4; i++){
+                        const el = new THREE.Mesh(new THREE.SphereGeometry(0.1, 6, 6), new THREE.MeshBasicMaterial({color: 0x00ffff}));
+                        const o = new THREE.Mesh(new THREE.TorusGeometry(2, 0.01, 3, 40), new THREE.MeshBasicMaterial({color: 0x333333}));
+                        o.rotation.set(Math.random()*3, Math.random()*3, 0);
+                        grp.add(o); g.add(el); els.push({m:el, s: 2+Math.random(), off: i});
+                    }
+                    g.add(n, grp); return {n, els, grp};
+                },
+                update: (d, t) => {
+                    d.n.scale.setScalar(1+Math.sin(t*5)*0.1);
+                    d.els.forEach((e, i) => {
+                        const a = t * e.s + e.off;
+                        e.m.position.set(Math.sin(a)*2, Math.cos(a)*2, Math.sin(a*0.5)*2);
+                    });
+                    d.grp.rotation.y = t*0.1;
+                }
+            },
+            {
+                name: "8. Matrix Rain",
+                create: (g) => {
+                    const lines = [];
+                    const mat = new THREE.LineBasicMaterial({color: 0x00ff00});
+                    for(let i=0; i<60; i++){
+                        const l = new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(0,0,0), new THREE.Vector3(0,1.2,0)]), mat);
+                        l.position.set((Math.random()-0.5)*12, (Math.random()-0.5)*10, (Math.random()-0.5)*10);
+                        l.userData = {s: 0.1+Math.random()*0.2};
+                        g.add(l); lines.push(l);
+                    }
+                    return {lines};
+                },
+                update: (d, t) => {
+                    d.lines.forEach(l => {
+                        l.position.y -= l.userData.s;
+                        if(l.position.y < -6) l.position.y = 6;
+                    });
+                    g.rotation.y = t*0.1;
+                }
+            },
+            {
+                name: "9. Latido Corazón",
+                create: (g) => {
+                    const shape = new THREE.Shape();
+                    const x=0, y=0;
+                    shape.moveTo(x+0.5, y+0.5);
+                    shape.bezierCurveTo(x+0.5, y+0.5, x+0.4, y, x, y);
+                    shape.bezierCurveTo(x-0.6, y, x-0.6, y+0.7, x-0.6, y+0.7);
+                    shape.bezierCurveTo(x-0.6, y+1.1, x-0.3, y+1.54, x+0.5, y+1.9);
+                    shape.bezierCurveTo(x+1.2, y+1.54, x+1.6, y+1.1, x+1.6, y+0.7);
+                    shape.bezierCurveTo(x+1.6, y+0.7, x+1.6, y, x+1.0, y);
+                    shape.bezierCurveTo(x+0.7, y, x+0.5, y+0.5, x+0.5, y+0.5);
+                    const geo = new THREE.ExtrudeGeometry(shape, {depth: 0.2, bevelEnabled:true, bevelSize:0.1, bevelThickness:0.1});
+                    geo.center();
+                    const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({color: 0xff0000, wireframe: true}));
+                    m.rotation.z = Math.PI;
+                    g.add(m); return {m};
+                },
+                update: (d, t) => {
+                    const b = 1 + Math.sin(t*10)*0.15 + Math.sin(t*20)*0.05;
+                    d.m.scale.set(b,b,b); d.m.rotation.y = t;
+                }
+            },
+            {
+                name: "10. Tornado de Puntos",
+                create: (g) => {
+                    const count = 600;
+                    const geo = new THREE.BufferGeometry();
+                    const pos = new Float32Array(count*3);
+                    for(let i=0; i<count; i++){
+                        const a = i*0.1; const r = i*0.005 + 0.1;
+                        pos[i*3] = Math.cos(a)*r; pos[i*3+1] = (i*0.01)-3; pos[i*3+2] = Math.sin(a)*r;
+                    }
+                    geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+                    const sys = new THREE.Points(geo, new THREE.PointsMaterial({color: 0xaa00ff, size: 0.08}));
+                    g.add(sys); return {sys};
+                },
+                update: (d, t) => { d.sys.rotation.y = -t*3; d.sys.rotation.x = Math.sin(t)*0.2; }
+            },
+            {
+                name: "11. Cubos Flotantes",
+                create: (g) => {
+                    const cubes = [];
+                    const mat = new THREE.MeshBasicMaterial({color: 0x00ff00, wireframe: true});
+                    const geo = new THREE.BoxGeometry(0.5,0.5,0.5);
+                    for(let i=0; i<20; i++){
+                        const c = new THREE.Mesh(geo, mat);
+                        c.position.set((Math.random()-0.5)*6, (Math.random()-0.5)*6, (Math.random()-0.5)*6);
+                        c.userData = {off: Math.random()*10};
+                        g.add(c); cubes.push(c);
+                    }
+                    return {cubes};
+                },
+                update: (d, t) => {
+                    d.cubes.forEach(c => {
+                        c.rotation.x += 0.02; c.rotation.y += 0.02;
+                        c.position.y += Math.sin(t+c.userData.off)*0.01;
+                    });
+                    g.rotation.y = t*0.2;
+                }
+            },
+            {
+                name: "12. Saturno",
+                create: (g) => {
+                    const p = new THREE.Mesh(new THREE.SphereGeometry(1, 16, 16), new THREE.MeshBasicMaterial({color: 0xffaa00, wireframe:true}));
+                    const r = new THREE.Mesh(new THREE.RingGeometry(1.4, 2.2, 32), new THREE.MeshBasicMaterial({color: 0x88ccff, wireframe: true, side: THREE.DoubleSide}));
+                    r.rotation.x = 1.8;
+                    g.add(p, r); return {p, r};
+                },
+                update: (d, t) => { d.p.rotation.y = t; d.r.rotation.z = t*0.5; d.r.rotation.x = 1.8 + Math.sin(t*0.5)*0.2; }
+            },
+            {
+                name: "13. Esfera Fibonacci",
+                create: (g) => {
+                    const count = 400; const phi = Math.PI * (3-Math.sqrt(5));
+                    const pos = new Float32Array(count*3);
+                    for(let i=0; i<count; i++){
+                        const y = 1 - (i/(count-1))*2; const r = Math.sqrt(1-y*y); const th = phi*i;
+                        pos[i*3] = Math.cos(th)*r*2; pos[i*3+1] = y*2; pos[i*3+2] = Math.sin(th)*r*2;
+                    }
+                    const pts = new THREE.Points(new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(pos, 3)), new THREE.PointsMaterial({color: 0xffffff, size: 0.08}));
+                    g.add(pts); return {pts};
+                },
+                update: (d, t) => { d.pts.rotation.y = t*0.2; d.pts.rotation.z = t*0.1; }
+            },
+            {
+                name: "14. Geometría Respirando",
+                create: (g) => {
+                    const m = new THREE.Mesh(new THREE.IcosahedronGeometry(1.5, 2), new THREE.MeshBasicMaterial({color: 0x00ff88, wireframe: true}));
+                    g.add(m); return {m};
+                },
+                update: (d, t) => { const s = 1+Math.sin(t*3)*0.3; d.m.scale.set(s,s,s); d.m.rotation.y = t*0.5; }
+            },
+            {
+                name: "15. Giroscopio",
+                create: (g) => {
+                    const r1 = new THREE.Mesh(new THREE.TorusGeometry(2, 0.05, 6, 40), new THREE.MeshBasicMaterial({color: 0xff0000, wireframe: true}));
+                    const r2 = new THREE.Mesh(new THREE.TorusGeometry(1.5, 0.05, 6, 40), new THREE.MeshBasicMaterial({color: 0x00ff00, wireframe: true}));
+                    const r3 = new THREE.Mesh(new THREE.TorusGeometry(1, 0.05, 6, 40), new THREE.MeshBasicMaterial({color: 0x0000ff, wireframe: true}));
+                    g.add(r1, r2, r3); return {r1, r2, r3};
+                },
+                update: (d, t) => { d.r1.rotation.set(t, 0, 0); d.r2.rotation.set(0, t*1.2, 0); d.r3.rotation.set(t, t, t); }
+            },
+            {
+                name: "16. Panal Hexagonal",
+                create: (g) => {
+                    const items = []; const geo = new THREE.CylinderGeometry(0.3, 0.3, 0.1, 6);
+                    const mat = new THREE.MeshBasicMaterial({color: 0xffff00, wireframe: true});
+                    for(let x=-3; x<=3; x++){
+                        for(let y=-3; y<=3; y++){
+                            const m = new THREE.Mesh(geo, mat);
+                            m.position.set(x*0.7, y*0.8 + (x%2)*0.4, 0);
+                            g.add(m); items.push(m);
+                        }
+                    }
+                    return {items};
+                },
+                update: (d, t) => { d.items.forEach((m, i) => { m.rotation.x = Math.sin(t+i*0.5)*0.5; m.position.z = Math.sin(t*2+i*0.2)*0.5; }); }
+            },
+            {
+                name: "17. Lluvia Pirámides",
+                create: (g) => {
+                    const items = []; const geo = new THREE.ConeGeometry(0.3, 0.6, 4);
+                    const mat = new THREE.MeshBasicMaterial({color: 0xff00ff, wireframe: true});
+                    for(let i=0; i<40; i++){
+                        const m = new THREE.Mesh(geo, mat);
+                        m.position.set((Math.random()-0.5)*8, (Math.random()-0.5)*8, (Math.random()-0.5)*8);
+                        m.userData = {s: 0.05+Math.random()*0.05};
+                        g.add(m); items.push(m);
+                    }
+                    return {items};
+                },
+                update: (d, t) => {
+                    d.items.forEach(m => {
+                        m.position.y -= m.userData.s; m.rotation.y += 0.05;
+                        if(m.position.y < -4) m.position.y = 4;
+                    });
+                }
+            },
+            {
+                name: "18. Estrella Espinas",
+                create: (g) => {
+                    const grp = new THREE.Group();
+                    const geo = new THREE.IcosahedronGeometry(1, 0);
+                    const pos = geo.attributes.position;
+                    const mat = new THREE.MeshBasicMaterial({color: 0x00ffff});
+                    for(let i=0; i<pos.count; i++){
+                        const v = new THREE.Vector3().fromBufferAttribute(pos, i);
+                        const s = new THREE.Mesh(new THREE.ConeGeometry(0.05, 1, 4), mat);
+                        s.position.copy(v); s.lookAt(0,0,0); s.rotateX(-Math.PI/2);
+                        grp.add(s);
+                    }
+                    const core = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({color: 0x0000ff, wireframe: true}));
+                    grp.add(core); g.add(grp); return {grp};
+                },
+                update: (d, t) => { d.grp.rotation.set(t*0.2, t*0.4, 0); const s = 1+Math.sin(t*4)*0.1; d.grp.scale.set(s,s,s); }
+            },
+            {
+                name: "19. Galaxia Espiral",
+                create: (g) => {
+                    const count = 1000; const pos = new Float32Array(count*3); const cols = new Float32Array(count*3); const col = new THREE.Color();
+                    for(let i=0; i<count; i++){
+                        const ba = (i%3)*((2*Math.PI)/3); const r = Math.random()*3; const th = ba + r*2;
+                        const x = Math.cos(th)*r + (Math.random()-0.5)*0.5;
+                        const z = Math.sin(th)*r + (Math.random()-0.5)*0.5;
+                        const y = (Math.random()-0.5)*0.5 * (1-r/3);
+                        pos[i*3]=x; pos[i*3+1]=y; pos[i*3+2]=z;
+                        col.setHSL(0.6+r*0.1, 1, 0.5); cols[i*3]=col.r; cols[i*3+1]=col.g; cols[i*3+2]=col.b;
+                    }
+                    const pts = new THREE.Points(new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(pos, 3)).setAttribute('color', new THREE.BufferAttribute(cols, 3)), new THREE.PointsMaterial({size: 0.05, vertexColors: true}));
+                    g.add(pts); return {pts};
+                },
+                update: (d, t) => { d.pts.rotation.y = -t*0.5; g.rotation.x = 0.5; }
+            },
+            {
+                name: "20. Caos Abstracto",
+                create: (g) => {
+                    const shapes = []; const geo = new THREE.TorusGeometry(0.4, 0.05, 8, 20);
+                    const mat = new THREE.MeshBasicMaterial({color: 0xff00aa, wireframe: true});
+                    for(let i=0; i<20; i++){
+                        const m = new THREE.Mesh(geo, mat);
+                        m.userData = {off: i}; g.add(m); shapes.push(m);
+                    }
+                    return {shapes};
+                },
+                update: (d, t) => {
+                    d.shapes.forEach((s, i) => {
+                        s.rotation.x += 0.05; s.rotation.y += 0.05;
+                        s.position.set(Math.sin(t+i)*2, Math.cos(t*0.8+i)*2, Math.sin(t*0.5+i)*2);
+                    });
+                }
+            },
+            {
+                name: "21. Doble Péndulo",
+                create: (g) => {
+                    const grp = new THREE.Group();
+                    const b1 = new THREE.Mesh(new THREE.SphereGeometry(0.2), new THREE.MeshBasicMaterial({color: 0xffffff}));
+                    const b2 = new THREE.Mesh(new THREE.SphereGeometry(0.2), new THREE.MeshBasicMaterial({color: 0xffffff}));
+                    const l1 = new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(0,0,0), new THREE.Vector3(0,-1.5,0)]), new THREE.LineBasicMaterial({color: 0xaaaaaa}));
+                    const l2 = new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(0,-1.5,0), new THREE.Vector3(0,-3,0)]), new THREE.LineBasicMaterial({color: 0xaaaaaa}));
+                    grp.add(b1, b2, l1, l2); g.add(grp);
+                    return {grp, b1, b2, l1, l2, a1: Math.PI/2, a2: Math.PI/2, a1_v: 0, a2_v: 0};
+                },
+                update: (d, t) => {
+                    const g = 0.01; 
+                    const num1 = -g * (2 * 1 + 1) * Math.sin(d.a1) - 1 * g * Math.sin(d.a1 - 2 * d.a2);
+                    const num2 = -2 * Math.sin(d.a1 - d.a2) * 1 * (d.a2_v * d.a2_v * 1.5 + d.a1_v * d.a1_v * 1.5 * Math.cos(d.a1 - d.a2));
+                    d.a1_v += (num1 + num2) / 100;
+                    d.a2_v += (2 * Math.sin(d.a1 - d.a2) * (d.a1_v * d.a1_v * 1.5 * (1 + 1) + g * (1 + 1) * Math.cos(d.a1) + d.a2_v * d.a2_v * 1.5 * Math.cos(d.a1 - d.a2))) / 100;
+                    d.a1 += d.a1_v; d.a2 += d.a2_v; d.a1_v *= 0.99; d.a2_v *= 0.99;
+                    const x1 = 1.5 * Math.sin(d.a1); const y1 = -1.5 * Math.cos(d.a1);
+                    const x2 = x1 + 1.5 * Math.sin(d.a2); const y2 = y1 - 1.5 * Math.cos(d.a2);
+                    d.b1.position.set(x1, y1, 0); d.b2.position.set(x2, y2, 0);
+                    const p1 = d.l1.geometry.attributes.position.array; p1[3] = x1; p1[4] = y1; d.l1.geometry.attributes.position.needsUpdate = true;
+                    const p2 = d.l2.geometry.attributes.position.array; p2[0] = x1; p2[1] = y1; p2[3] = x2; p2[4] = y2; d.l2.geometry.attributes.position.needsUpdate = true;
+                }
+            },
+            {
+                name: "22. Cinta de Mobius",
+                create: (g) => {
+                    const geo = new THREE.TorusKnotGeometry(1.5, 0.3, 100, 16, 1, 2); 
+                    const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({color: 0xaa00aa, wireframe: true}));
+                    g.add(m); return {m};
+                },
+                update: (d, t) => { d.m.rotation.x = t*0.5; d.m.rotation.y = t*0.2; }
+            },
+            {
+                name: "23. Suelo Matrix",
+                create: (g) => {
+                    const grid = new THREE.GridHelper(20, 40, 0x00ff00, 0x004400);
+                    g.add(grid); return {grid};
+                },
+                update: (d, t) => { d.grid.position.z = (t * 2) % 1; d.grid.rotation.x = -0.2; g.position.y = -1; }
+            },
+            {
+                name: "24. Fuegos Artificiales",
+                create: (g) => {
+                    const particles = [];
+                    const mat = new THREE.PointsMaterial({size: 0.1, color: 0xffaa00});
+                    for(let i=0; i<200; i++){
+                        const p = new THREE.Vector3(0,0,0);
+                        const v = new THREE.Vector3((Math.random()-0.5), (Math.random()-0.5), (Math.random()-0.5)).normalize().multiplyScalar(Math.random()*0.2);
+                        particles.push({p, v});
+                    }
+                    const geo = new THREE.BufferGeometry().setFromPoints(particles.map(p => p.p));
+                    const sys = new THREE.Points(geo, mat);
+                    g.add(sys); return {sys, particles, geo};
+                },
+                update: (d, t) => {
+                    const pos = d.geo.attributes.position.array;
+                    for(let i=0; i<d.particles.length; i++){
+                        d.particles[i].p.add(d.particles[i].v);
+                        if(d.particles[i].p.length() > 3) d.particles[i].p.set(0,0,0);
+                        pos[i*3] = d.particles[i].p.x; pos[i*3+1] = d.particles[i].p.y; pos[i*3+2] = d.particles[i].p.z;
+                    }
+                    d.geo.attributes.position.needsUpdate = true; d.sys.rotation.y = t;
+                }
+            },
+            {
+                name: "25. Anillo Sinusoidal",
+                create: (g) => {
+                    const count = 100; const items = [];
+                    const geo = new THREE.BoxGeometry(0.1, 0.5, 0.1);
+                    const mat = new THREE.MeshBasicMaterial({color: 0x00ffff});
+                    for(let i=0; i<count; i++){
+                        const m = new THREE.Mesh(geo, mat);
+                        const ang = (i/count) * Math.PI * 2;
+                        m.position.set(Math.cos(ang)*2, 0, Math.sin(ang)*2);
+                        m.rotation.y = -ang; m.userData = {ang};
+                        g.add(m); items.push(m);
+                    }
+                    return {items};
+                },
+                update: (d, t) => {
+                    d.items.forEach(m => { m.scale.y = 1 + Math.sin(t*5 + m.userData.ang*5)*0.8; });
+                    g.rotation.x = 0.5; g.rotation.z = t*0.2;
+                }
+            },
+            {
+                name: "26. Sol Retro",
+                create: (g) => {
+                    const sun = new THREE.Mesh(new THREE.CircleGeometry(2, 32), new THREE.MeshBasicMaterial({color: 0xffaa00}));
+                    const grid = new THREE.GridHelper(10, 20, 0xff00cc, 0xff00cc);
+                    grid.position.y = -2;
+                    g.add(sun, grid); return {grid};
+                },
+                update: (d, t) => { d.grid.position.z = (t*2)%0.5; }
+            },
+            {
+                name: "27. Esferas Rebotando",
+                create: (g) => {
+                    const spheres = [];
+                    const geo = new THREE.SphereGeometry(0.3, 16, 16);
+                    const mat = new THREE.MeshBasicMaterial({color: 0x00ff00, wireframe: true});
+                    for(let i=0; i<10; i++){
+                        const m = new THREE.Mesh(geo, mat);
+                        m.userData = {phase: i, speed: 1 + Math.random()};
+                        g.add(m); spheres.push(m);
+                    }
+                    const floor = new THREE.Mesh(new THREE.PlaneGeometry(6, 6), new THREE.MeshBasicMaterial({color: 0x333333, wireframe: true}));
+                    floor.rotation.x = -Math.PI/2; floor.position.y = -2; g.add(floor);
+                    return {spheres};
+                },
+                update: (d, t) => {
+                    d.spheres.forEach((s, i) => {
+                        const x = (i-4.5)*0.5;
+                        const y = Math.abs(Math.sin(t * s.userData.speed + s.userData.phase)) * 3 - 1.7;
+                        s.position.set(x, y, 0);
+                    });
+                    g.rotation.y = t*0.1;
+                }
+            },
+            {
+                name: "28. Velocidad Warp",
+                create: (g) => {
+                    const count = 400; const lines = [];
+                    const mat = new THREE.LineBasicMaterial({color: 0xffffff});
+                    for(let i=0; i<count; i++){
+                        const l = new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(0,0,0), new THREE.Vector3(0,0,2)]), mat);
+                        l.position.set((Math.random()-0.5)*20, (Math.random()-0.5)*20, (Math.random()-0.5)*50);
+                        l.userData = {z: l.position.z}; g.add(l); lines.push(l);
+                    }
+                    return {lines};
+                },
+                update: (d, t) => {
+                    d.lines.forEach(l => {
+                        l.position.z += 1; if(l.position.z > 10) l.position.z = -50;
+                    });
+                }
+            },
+            {
+                name: "29. Copo de Nieve",
+                create: (g) => {
+                    const geo = new THREE.TetrahedronGeometry(0.5, 0);
+                    const mat = new THREE.MeshBasicMaterial({color: 0xaaffff, wireframe: true});
+                    const root = new THREE.Group();
+                    for(let i=0; i<6; i++){
+                        const branch = new THREE.Group();
+                        for(let j=1; j<5; j++){
+                            const m = new THREE.Mesh(geo, mat);
+                            m.position.x = j * 0.6; m.scale.setScalar(1 - j*0.15); branch.add(m);
+                        }
+                        branch.rotation.z = i * (Math.PI/3); root.add(branch);
+                    }
+                    g.add(root); return {root};
+                },
+                update: (d, t) => { d.root.rotation.z = -t * 0.2; d.root.rotation.x = Math.sin(t)*0.3; }
+            },
+            {
+                name: "30. Cerebro Pulsante",
+                create: (g) => {
+                    const count = 200; const pts = []; const linesGeo = new THREE.BufferGeometry(); const positions = [];
+                    for(let i=0; i<count; i++){
+                        const p = new THREE.Vector3((Math.random()-0.5)*3, (Math.random()-0.5)*2, (Math.random()-0.5)*3);
+                        if(p.length() < 1.5) pts.push(p);
+                    }
+                    for(let i=0; i<pts.length; i++){
+                        for(let j=i+1; j<pts.length; j++){
+                            if(pts[i].distanceTo(pts[j]) < 0.6){
+                                positions.push(pts[i].x, pts[i].y, pts[i].z); positions.push(pts[j].x, pts[j].y, pts[j].z);
+                            }
+                        }
+                    }
+                    linesGeo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+                    const lines = new THREE.LineSegments(linesGeo, new THREE.LineBasicMaterial({color: 0xff0055, transparent: true, opacity: 0.4}));
+                    g.add(lines); return {lines};
+                },
+                update: (d, t) => { const s = 1 + Math.sin(t*8)*0.05; d.lines.scale.set(s,s,s); d.lines.rotation.y = t * 0.2; }
+            }
+        ];
+
+        // --- LÓGICA DE CONTROL ---
+        let currentIdx = 0;
+        let activeData = null;
+        let time = 0;
+        let eyeSep = 1.2;
+        let baseScale = 0.8;
+        let idleTimer;
+
+        function loadScene(idx) {
+            currentIdx = (idx + sims.length) % sims.length;
+            
+            // Limpieza
+            interactionGroup.rotation.set(0,0,0); // Reset rotación de usuario al cambiar
+            stage.position.set(0,0,0); stage.rotation.set(0,0,0);
+            
+            while(stage.children.length > 0){ 
+                const obj = stage.children[0];
+                stage.remove(obj);
+                if(obj.geometry) obj.geometry.dispose();
+                if(obj.material) {
+                    if(Array.isArray(obj.material)) obj.material.forEach(m => m.dispose());
+                    else obj.material.dispose();
+                }
+            }
+
+            const sim = sims[currentIdx];
+            sceneLabel.innerText = sim.name;
+
+            try {
+                activeData = sim.create(stage);
+                stage.scale.set(baseScale, baseScale, baseScale);
+            } catch(e) {
+                console.error("Fallo escena:", sim.name);
+                loadScene(currentIdx + 1);
+            }
+        }
+
+        const g = stage; 
+
+        // CONTROLES DE ESCENA (Sin Anuncios)
+        document.getElementById('prev-btn').onclick = () => {
+            loadScene(currentIdx - 1);
+        };
+        
+        document.getElementById('next-btn').onclick = () => {
+            loadScene(currentIdx + 1);
+        };
+        
+        sepSlider.oninput = (e) => {
+            eyeSep = parseFloat(e.target.value);
+        };
+        scaleSlider.oninput = (e) => {
+            baseScale = parseFloat(e.target.value);
+            stage.scale.set(baseScale, baseScale, baseScale);
+        };
+
+        window.onresize = () => {
+            const w = window.innerWidth, h = window.innerHeight;
+            renderer.setSize(w, h);
+            const a = (w/2)/h;
+            cameraL.aspect = a; cameraL.updateProjectionMatrix();
+            cameraR.aspect = a; cameraR.updateProjectionMatrix();
+        };
+
+        function showUI() {
+            uiContainer.classList.remove('ui-hidden');
+            clearTimeout(idleTimer);
+            idleTimer = setTimeout(() => {
+                uiContainer.classList.add('ui-hidden');
+            }, 3000);
+        }
+        window.addEventListener('mousemove', showUI);
+        window.addEventListener('touchstart', showUI);
+        showUI(); 
+
+        function animate() {
+            requestAnimationFrame(animate);
+
+            time += 0.015;
+            if(activeData && sims[currentIdx].update) sims[currentIdx].update(activeData, time);
+            bgGroup.rotation.y = time * 0.02;
+
+            const w = window.innerWidth, h = window.innerHeight;
+            
+            cameraL.position.set(-eyeSep, 0, cameraZ); cameraL.lookAt(0,0,0);
+            cameraR.position.set(eyeSep, 0, cameraZ); cameraR.lookAt(0,0,0);
+
+            renderer.clear();
+            
+            renderer.setViewport(0, 0, w/2, h);
+            renderer.setScissor(0, 0, w/2, h);
+            renderer.setScissorTest(true);
+            renderer.render(scene, cameraL);
+
+            renderer.setViewport(w/2, 0, w/2, h);
+            renderer.setScissor(w/2, 0, w/2, h);
+            renderer.setScissorTest(true);
+            renderer.render(scene, cameraR);
+
+            renderer.setScissorTest(false);
+        }
+
+        loadScene(0);
+        animate();
+
+    </script>
+</body>
+</html>
